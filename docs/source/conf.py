@@ -63,7 +63,8 @@ autosummary_generate_overwrite = True
 intersphinx_mapping = {
     "python": ("https://docs.python.org/3/", None),
     "mdanalysis": ("https://docs.mdanalysis.org/stable/", None),
-    "numpy": ('https://numpy.org/doc/stable/', None),
+    "numpy": ("https://numpy.org/doc/stable/", None),
+    "scipy": ("https://docs.scipy.org/doc/scipy", None),
 }
 
 # doctest extension
@@ -80,7 +81,7 @@ numpydoc_xref_aliases = {
     'BackendBase': 'MDAnalysis.analysis.backends.BackendBase',
 }
 numpydoc_xref_ignore = {'optional', 'default', 'shape', 'of', 'thereof',
-                        'N', 'S', 'T', 'n_frames', 'subclass'}
+                        'N', 'S', 'T', 'n_frames', 'subclass', 'or'}
 
 # sphinxcontrib-bibtex extension
 bibtex_bibfiles = ['references.bib']

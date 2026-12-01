@@ -15,5 +15,5 @@ Functions
    conjugate
    rotmat2quat
    quat2rotmat
-   limit_angle
+   canonical
    multiply

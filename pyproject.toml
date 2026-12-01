@@ -13,18 +13,27 @@ readme = 'README.rst'
 requires-python = '>=3.10'
 dependencies = [
     'numpy>=1.23.2',
-    'scipy>=1.7.0',
+    'scipy>=1.15.0',
     'MDAnalysis>=2.8.0',
     'tqdm>=4.60.0',
 ]
 
 [project.optional-dependencies]
 test = ['pytest>=6.0', 'MDAnalysisTests']
-docs = ['sphinx>=4.0', 'numpydoc', 'nbsphinx', 'sphinx-book-theme', 'nbsphinx-link']
+docs = ['sphinx>=4.0', 'numpydoc', 'nbsphinx', 'sphinx-book-theme', 'nbsphinx-link', 'sphinxcontrib-bibtex']
 extra = ['dask', 'pydiffusion']
 
-#    "MDAnalysisTests>=2.0.0",
-#    "pytest-xdist>=2.5",
-#    "pytest-cov>=3.0"
-#[tool.setuptools.packages.find]
-#include = ['RotationalDiffusion*']
+[tool.ruff]
+line-length = 88
+
+[tool.ruff.lint]
+extend-select = ["E", "W", "F", "B", "D"]
+
+[tool.ruff.lint.pydocstyle]
+convention = 'numpy'
+
+[tool.ruff.lint.pycodestyle]
+max-doc-length = 75
+
+[tool.ruff.lint.per-file-ignores]
+'tests/*' = ['D']

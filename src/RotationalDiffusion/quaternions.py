@@ -1,13 +1,34 @@
-"""
-This module provides auxiliary functions for operations on unit
-quaternions. Each quaternion is represented by a numpy array with four
-elements, :math:`(w, x, y, z)`, where :math:`w` is the scalar (real)
-part and :math:`(x, y, z)` is the vector (imaginary) part. All functions
-can operate on arrays of quaternions.
+r"""
+Operations on (arrays of) unit quaternions.
 
-This is an auxiliary module. Hence, the functions are not imported into
-the main name space of RotationalDiffusion. To access them, we recommend
-importing this module as follows:
+Unit quaternions :math:`q = w + xi + yj + zk` with
+:math:`w^2 + x^2 + y^2 + z^2 = 1` are represented by arrays containing the
+coefficients :math:`(w, x, y, z)` in scalar-first order along the last
+array axis.
+
+Unit quaternions describe rotations in 3D space. The rotation by an angle
+:math:`\alpha` around a unit vector :math:`(u_x, u_y, u_z)` is encoded as
+
+.. math::
+
+    q = \cos(\alpha/2) + \sin(\alpha/2) \cdot (u_x i + u_y j + u_z k).
+
+The quaternions :math:`q` and :math:`-q` describe the same rotation. The
+product :math:`q_1 q_2` (see :func:`qops.multiply() <multiply>`) describes
+the rotation :math:`q_2` followed by the rotation :math:`q_1`, analogous
+to the product of rotation matrices. For a more complete introduction, see
+`Quaternions and spatial rotation (Wikipedia)
+<https://en.wikipedia.org/wiki/Quaternions_and_spatial_rotation>`_.
+
+.. warning::
+
+    Neither unit norm nor scalar-first ordering of the quaternions is
+    checked or enforced; non-unit quaternions or quaternions in any other
+    order, e.g., the scalar-last default of
+    :class:`scipy.spatial.transform.Rotation`, can silently lead to
+    incorrect results.
+
+Import the module as
 
 >>> from RotationalDiffusion import quaternions as qops
 """
@@ -15,48 +36,69 @@ import numpy as np
 
 
 def conjugate(quats):
-    """Complex conjugation of quaternions.
+    """
+    Conjugate quaternions.
 
-    For unit quaternions :math:`q`, the complex conjugate is also the
-    inverse :math:`q^{-1}`.
+    The conjugate of a quaternion :math:`(w, x, y, z)` is
+    :math:`(w, -x, -y, -z)`. The conjugate of a unit quaternion is also
+    its multiplicative inverse and describes the inverse rotation.
 
     Parameters
     ----------
     quats : (..., 4) array_like
-        Quaternions to conjugate.
+        Quaternions, in scalar-first order.
 
     Returns
     -------
     quats_conjugated : (..., 4) ndarray
         Conjugated quaternions.
+
+    Examples
+    --------
+    >>> from RotationalDiffusion import quaternions as qops
+    >>> qops.conjugate([0.5, -0.5, 0.5, -0.5])
+    array([ 0.5,  0.5, -0.5,  0.5])
     """
     return np.array(quats) * [1, -1, -1, -1]
 
 
 def rotmat2quat(rotmats):
-    """Convert 3D rotation matrices to their quaternion representation.
+    r"""
+    Convert 3D rotation matrices to unit quaternions.
 
-    Implementation of the Bar-Itzhack
-    algorithm,\ :footcite:ps:`bar-itzhack2000,wiki-bar-itzhack` which
-    determines the optimal unit quaternion corresponding to the
-    orthogonal rotation matrix closest to the input matrix.
+    The quaternions are returned in canonical form (see
+    :func:`qops.canonical() <canonical>`).
+
+    Matrices that are not exactly orthogonal, e.g., due to rounding, are
+    converted to the quaternion of the closest rotation matrix. Improper
+    matrices (determinant -1) silently lead to incorrect results.
 
     Parameters
     ----------
     rotmats : (..., 3, 3) array_like
-        Rotation matrices to be converted to quaternions.
+        Rotation matrices.
 
     Returns
     -------
     quats : (..., 4) ndarray
-        Quaternions.
+        Canonical unit quaternions.
+
+    Notes
+    -----
+    Uses the Bar-Itzhack
+    algorithm.\ :footcite:ps:`bar-itzhack2000,wiki-bar-itzhack`
 
     References
     ----------
     .. footbibliography::
+
+    Examples
+    --------
+    >>> from RotationalDiffusion import quaternions as qops
+    >>> qops.rotmat2quat([[1, 0, 0], [0, 1, 0], [0, 0, 1]])
+    array([1., 0., 0., 0.])
     """
-    # Initialize matrix K3 (see [1, 2]).
-    # Matrix indices are row major here, but column major on Wikipedia.
+    # Initialize matrix K3 (see references).
     Q = np.moveaxis(rotmats, [-2, -1], [0, 1])
 
     Qxx, Qxy, Qxz = Q[0]
@@ -72,7 +114,7 @@ def rotmat2quat(rotmats):
 
     # Solve eigenvalue problem.
     K3 = np.moveaxis(K3, [0, 1], [-2, -1])
-    eigvals, eigvecs = np.linalg.eigh(K3)
+    _, eigvecs = np.linalg.eigh(K3)
 
     # Select eigenvector with largest eigenvalue (close to 1).
     quats = eigvecs[..., -1]
@@ -80,24 +122,32 @@ def rotmat2quat(rotmats):
     # Swap order from (x, y, z, w) to (w, x, y, z).
     quats = quats[..., [3, 0, 1, 2]]
 
-    # Prefer quaternions with rotation angles <= pi.
-    quats = limit_angle(quats)
+    # Sign of eigenvector is arbitrary, fix that.
+    quats = canonical(quats)
     return quats
 
 
 def quat2rotmat(quats):
     """
-    Convert unit quaternions to their rotational matrix representation.
+    Convert unit quaternions to 3D rotation matrices.
 
     Parameters
     ----------
     quats : (..., 4) array_like
-        Quaternions to be converted to rotational matrices.
+        Unit quaternions, in scalar-first order.
 
     Returns
     -------
     rotmats : (..., 3, 3) ndarray
-        Rotational matrices.
+        Rotation matrices.
+
+    Examples
+    --------
+    >>> from RotationalDiffusion import quaternions as qops
+    >>> qops.quat2rotmat([1, 0, 0, 0])
+    array([[1, 0, 0],
+           [0, 1, 0],
+           [0, 0, 1]])
     """
     quats = np.moveaxis(quats, -1, 0)
     w, x, y, z = quats
@@ -110,51 +160,58 @@ def quat2rotmat(quats):
     return rotmats
 
 
-def limit_angle(quats):
-    """
-    Limit the rotation angle to the interval :math:`[0, \pi]`.
+def canonical(quats):
+    r"""
+    Flip the sign of quaternions with negative scalar part.
 
-    Describing rotations with quaternions is ambiguous, because two
-    quaternions :math:`q` and :math:`-q` describe the same rotation in
-    clockwise and counter-clockwise direction, respectively. To remove
-    this ambiguity, the rotation angle is limited by convention to the
-    interval :math:`[0, \pi]`. In other words, if the angle of an input
-    quaternion :math:`q` is beyond this interval, i.e., it is is in
-    :math:`(\pi, 2\pi)`, then :math:`-q` is returned. Otherwise, if
-    the angle is already in :math:`[0, \pi]`, then :math:`q` is returned
-    without modification.
+    A unit quaternion :math:`q` and its negative :math:`-q` describe the
+    same rotation. The quaternion with non-negative scalar part will be
+    returned (or the input quaternion if :math:`w=0`). That is exactly the
+    quaternion with rotation angle in :math:`[0, \pi]`.
 
     Parameters
     ----------
-    quats : (..., 4) ndarray
-        Quaternions.
+    quats : (..., 4) array_like
+        Quaternions, in scalar-first order.
 
     Returns
     -------
-    quats_limited : (..., 4) ndarray
-        Quaternions with rotation angles limited to :math:`[0, \pi]`.
+    quats_canonical : (..., 4) ndarray
+        Quaternions with non-negative scalar part.
+
+    Examples
+    --------
+    >>> from RotationalDiffusion import quaternions as qops
+    >>> qops.canonical([-0.5, 0.5, -0.5, 0.5])
+    array([ 0.5, -0.5,  0.5, -0.5])
     """
-    quats_limited = np.copy(quats)
-    quats_limited[quats_limited[..., 0] < 0] *= -1
-    return quats_limited
+    quats_canonical = np.copy(quats)
+    quats_canonical[quats_canonical[..., 0] < 0] *= -1
+    return quats_canonical
 
 
 def multiply(q1, q2):
-    """
-    Compute the Hamilton product (of arrays) of quaternions :math:`q_1`
-    and :math:`q_2`.
+    r"""
+    Compute the Hamilton product of quaternions.
+
+    For unit quaternions, the product :math:`q_1q_2` describes the
+    rotation :math:`q_2` followed by :math:`q_1`.
 
     Parameters
     ----------
-    q1, q2 : (..., 4) ndarray
-        Input arrays to be multiplied, must be broadcastable to a common
-        shape.
+    q1, q2 : (..., 4) array_like
+        Quaternions, in scalar-first order. Must be broadcastable to a
+        common shape.
 
     Returns
     -------
     q_prod : (..., 4) ndarray
-        The pairwise Hamilton products of quaternions in :math:`q_1` and
-        :math:`q_2`.
+        Pairwise Hamilton product :math:`q_1q_2`.
+
+    Warnings
+    --------
+    In general, the Hamilton product is not commutative,
+    :math:`q_1q_2 \neq q_2q_1`.
 
     Notes
     -----
@@ -165,15 +222,21 @@ def multiply(q1, q2):
 
     .. math::
 
-        q_1 \cdot q_2 \\quad = \\quad
-              &(w_1 \cdot w_2 - x_1 \cdot x_2 - y_1 \cdot y_2 - z_1 \cdot z_2) \\\\
-            + &(w_1 \cdot x_2 + x_1 \cdot w_2 + y_1 \cdot z_2 - z_1 \cdot y_2) \cdot i \\\\
-            + &(w_1 \cdot y_2 - x_1 \cdot z_2 + y_1 \cdot w_2 + z_1 \cdot x_2) \cdot j \\\\
-            + &(w_1 \cdot z_2 + x_1 \cdot y_2 - y_1 \cdot x_2 + z_1 \cdot w_2) \cdot k .
+        q_1 \cdot q_2 \quad = \quad
+              &(w_1 w_2 - x_1 x_2 - y_1 y_2 - z_1 z_2) \\
+            + &(w_1 x_2 + x_1 w_2 + y_1 z_2 - z_1 y_2) \cdot i \\
+            + &(w_1 y_2 - x_1 z_2 + y_1 w_2 + z_1 x_2) \cdot j \\
+            + &(w_1 z_2 + x_1 y_2 - y_1 x_2 + z_1 w_2) \cdot k .
 
     References
     ----------
     .. footbibliography::
+
+    Examples
+    --------
+    >>> from RotationalDiffusion import quaternions as qops
+    >>> qops.multiply([0, 1, 0, 0], [0, 0, 1, 0])
+    array([0, 0, 0, 1])
     """
     w1, x1, y1, z1 = np.moveaxis(q1, -1, 0)
     w2, x2, y2, z2 = np.moveaxis(q2, -1, 0)
@@ -183,5 +246,5 @@ def multiply(q1, q2):
     y = w1*y2 + w2*y1 + z1*x2 - z2*x1
     z = w1*z2 + w2*z1 + x1*y2 - x2*y1
 
-    q_prod = np.moveaxis([w, x, y, z], 0, -1)
+    q_prod = np.moveaxis(np.array([w, x, y, z]), 0, -1)
     return q_prod
