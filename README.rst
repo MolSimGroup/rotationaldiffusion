@@ -22,9 +22,9 @@ Features
 
 Installation
 ------------
-First, clone this repository using ::
+To install this JCP2025 version, clone the repository using ::
 
-    git clone https://github.com/MolSimGroup/rotationaldiffusion.git
+    git clone --branch jcp2025  https://github.com/MolSimGroup/rotationaldiffusion.git
 
 Then, cd into the cloned directory and  install the package using pip ::
 
@@ -49,9 +49,9 @@ Citation
 --------
 If you use this package in your research, please read and cite
 
-    \S. L. Holtbrügge and L. V. Schäfer: *Robust Estimation of
-    Rotational Diffusion Tensors of Proteins from Molecular Dynamics
-    Simulations*, **2025**. bioRxiv, `doi: 10.1101/2025.05.27.656261
+    \S. L. Holtbrügge and L. V. Schäfer: "Robust estimation of
+    rotational diffusion tensors of proteins from molecular dynamics
+    simulations", **2025**. *J. Chem. Phys.*, 163, 064102. DOI: `10.1101/2025.05.27.656261
     <https://doi.org/10.1101/2025.05.27.656261>`_\ .
 
 Author
@@ -64,7 +64,7 @@ License
 This project is licensed under the GNU General Public License v3.0 - see
 the LICENSE file for details.
 
-  .. |docs| image:: https://readthedocs.org/projects/rotationaldiffusion/badge/?version=latest
+  .. |docs| image:: https://readthedocs.org/projects/rotationaldiffusion/badge/?version=jcp2025
     :alt: Documentation Status
     :target: https://rotationaldiffusion.readthedocs.io
 
