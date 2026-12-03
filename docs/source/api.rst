@@ -18,4 +18,5 @@ API Documentation
    api/models
    api/utils
    api/quaternions
+   api/datafiles
 

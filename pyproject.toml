@@ -23,6 +23,14 @@ test = ['pytest>=6.0', 'MDAnalysisTests']
 docs = ['sphinx>=4.0', 'numpydoc', 'nbsphinx', 'sphinx-book-theme', 'nbsphinx-link', 'sphinxcontrib-bibtex']
 extra = ['dask', 'pydiffusion']
 
+[tool.setuptools.package-data]
+RotationalDiffusion = ['data/*.xvg']
+
+[tool.pytest.ini_options]
+filterwarnings = [
+    "ignore:DCDReader currently makes independent timesteps:DeprecationWarning",
+]
+
 [tool.ruff]
 line-length = 88
 

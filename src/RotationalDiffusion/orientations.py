@@ -1,291 +1,339 @@
-"""
-The purpose of this module is to determine the orientation of
-a molecular structure along an MD trajectory. The orientation is the
-optimal rotation with respect to a reference structure after treating
-translational motion. "Optimal" means that the rotation minimizes the
-RMSD between both structures.
+r"""
+Track the orientation of a group of atoms along an MD trajectory.
 
-The orientations can be computed directly from the trajectory using
-an MDAnalysis-based class. Alternatively, the orientations can be
-pre-computed using `gmx rotmat <https://manual.gromacs.org/2025.2/
-onlinehelp/gmx-rotmat.html>`_\ . We provide a convenience function to
-load the output of this external tool into python.
+The orientations are rotation matrices, the input required by
+:func:`~RotationalDiffusion.correlations.correlate`. They can be obtained
+in two ways, which give the same result:
+
+- :class:`Orientations` computes them directly from the trajectory with
+  MDAnalysis (recommended).
+- :func:`load_gmx_rotmat_output` loads the output of the GROMACS command
+  `gmx rotmat <https://manual.gromacs.org/current/onlinehelp/
+  gmx-rotmat.html>`_.
 """
-from copy import copy
-import warnings
 import numpy as np
-from MDAnalysis import AtomGroup, NoDataError
-from MDAnalysis.lib import util
+from MDAnalysis.analysis import align, rms
 from MDAnalysis.analysis.base import AnalysisBase
 from MDAnalysis.analysis.results import ResultsGroup
-with warnings.catch_warnings():
-    warnings.simplefilter('ignore')
-    from MDAnalysis.analysis import rms, align
+from MDAnalysis.lib import util
 
 
 class Orientations(AnalysisBase):
-    r"""Determines the orientation of a molecular structure along the
-    trajectory.
+    r"""
+    Compute the orientation of a group of atoms along an MD trajectory.
 
-    This class calculates the optimal rotations that minimize the RMSD
-    between each trajectory frame and a reference structure after
-    removing translation. If the reference structure is not explicitly
-    specified, the analysis will use the current trajectory frame of
-    ``mobile`` as the reference. (Sub-)structures of both the ``mobile``
-    and ``reference`` trajectories can be selected for the analysis
-    using standard `MDAnalysis selection language
-    <https://userguide.mdanalysis.org/stable/selections.html>`_.
-    The selected :class:`AtomGroup <MDAnalysis.core.groups.AtomGroup>`
-    is centered before the optimal rotations are calculated, which are
-    collected in the ``results.orientations`` attribute of this class.
-    Centering may be turned off to speed up the calculation, but
-    therefore the trajectories must already be centered.
+    The orientation is the rotation matrix :math:`R` that optimally
+    superimposes the atom positions :math:`\mathbf{x}_i(t)` onto fixed
+    reference positions :math:`\mathbf{x}_i^\mathrm{ref}` after both have
+    been centered, so
 
-    Prior to the main analysis step, periodic boundary conditions are
-    treated by unwrapping the trajectory. The analysis is significangly
-    faster when unwrapping is turned off, but therefore the trajectories
-    must already be unwrapped.
+    .. math::
+
+        \mathbf{x}_i^\mathrm{ref} \approx R(t) \, \mathbf{x}_i(t)
+          \quad \text{for all atoms } i,
+
+    where the positions are column vectors. "Optimally" means that the
+    rotation minimizes the (weighted) RMSD between both sets of positions.
+
+    The rotation matrices are stored in the ``results.orientations``
+    attribute and are available after running the analysis with the
+    :meth:`run` method.
+
+    The group of atoms can be arbitrary, but it will usually constitute one
+    of the following:
+
+    - a molecule,
+    - a subset of a molecule's atoms, for example, the backbone of a
+      protein, to speed up the calculation, or
+    - several molecules that reorient together, for example, a
+      protein-ligand complex.
 
     Parameters
     ----------
     mobile : AtomGroup or Universe
-        Trajectory along which the orientations are to be computed.
+        Provides the trajectory to be analyzed.
     reference : AtomGroup or Universe, optional
-        The reference structure.
-    select : str or tuple or dict, default: `'all'`
-        Selection string(s) defining the  :class:`AtomGroup
-        <MDAnalysis.core.groups.AtomGroup>`\ (s) to be used for the
-        analysis. The string(s) must follow the `MDAnalysis selection
-        syntax
-        <https://userguide.mdanalysis.org/stable/selections.html>`_ . If
-        a single string is provided, it is applied to both ``mobile``
-        and ``reference``. To apply different selections, specify a
-        2-:any:`tuple` of selection strings; the first string is applied
-        to ``mobile``, the second to ``reference``. Alternatively,
-        specify a dictionary with the keys `'mobile'` and `'reference'`
-        mapped to selection strings for ``mobile`` and ``reference``.
-        After the selection has been applied, there must be a
-        one-to-one correspondence of atoms in ``mobile`` to atoms in
-        ``reference``.
-    weights : None or 'mass' or :any:`array_like`, default: `'mass'`
-        Weights to be used for determining the orientations. If
-        :any:`None`, use equal weights. If `'mass'`, use the atom masses
-        defined in
-        ``reference`` (default). Use custom weights by providing an
-        :any:`array_like`, which must contain one weight for each
-        selected atom.
+        Provides the reference conformation. Defaults to ``mobile``.
+    ref_frame : int, default: 0
+        Index of the trajectory frame of ``reference`` that contains the
+        reference conformation.
+    select : str or tuple or dict, default: "all"
+        Select the atoms for analysis using `MDAnalysis selection syntax
+        <https://userguide.mdanalysis.org/stable/selections.html>`_. By
+        default, the same selection is applied to both ``mobile`` and
+        ``reference``. To provide separate selections, use either a tuple
+        ``(sel_mobile, sel_ref)`` or a dictionary ``{'mobile': sel_mobile,
+        'reference': sel_ref}``.
+    weights : "mass", None, or array_like, default: "mass"
+        Weights used for centering and fitting. "mass" uses the masses of
+        the selected reference atoms. :any:`None` uses equal weights.
+        :any:`array_like` must provide one weight for each selected atom.
     center : bool, default: :any:`True`
-        Center molecules. Only deactivate if molecules are already
+        Center the selected atoms prior to fitting. Applies to both the
+        selected atoms in ``mobile`` and in the reference conformation.
+        Uses ``weights``. Only deactivate if the atoms are already
         centered.
-    centering_weights : 'weights' or None or 'mass' or :any:`array_like`, default: 'weights'
-        Weights to be used for centering. If `'weights'`, the same
-        weights are used as specified in the ``weights`` option
-        (default). Otherwise, custom weights can be specified (see
-        ``weights`` option). If masses are used for centering, the
-        obtained orientations describe rotations around the
-        center-of-mass. Similarly, if equal weights are used here, the
-        orientations describe rotations around the center-of-geometry.
-    unwrap : bool, default: :any:`True`
-        Unwrap molecules to repair broken structures due to periodic
-        boundary conditions. Only deactivate if molecules are already
-        whole.
-    verify_match : bool, default: :any:`True`
-        Whether to verify the one-to-one atom mapping of ``mobile``
-        and ``reference`` based on the residue names and atom masses
-        using :func:`MDAnalysis.analysis.align.get_matching_atoms()
-        <MDAnalysis.analysis.align.get_matching_atoms>`.
+    match_atoms : bool, default: True
+        How to check the one-to-one correspondence between atoms selected
+        from ``mobile`` and ``reference``.
+
+        :any:`True`
+            Require that the masses of corresponding atoms are within
+            ``tol_mass`` of each other. If the number of atoms in the
+            selections differs (no one-to-one correspondence), see
+            ``strict``.
+        :any:`False`
+            Require that both selections contain the same number of atoms.
     tol_mass : float, default: 0.1
-        Tolerance in mass for identifying identical atoms. Only used if
-        ``verify_match`` is set to :any:`True`.
+        Absolute tolerance in mass for matching atoms. Only used if
+        ``match_atoms`` is :any:`True`.
     strict : bool, default: True
-        Only used if `verify_match` is set to :any:`True`. If
-        :any:`True`, raise an error if a residue is missing an atom.
-        If  :any:`False`, ignore residues with missing atoms in the
-        analysis.
+        Only used if ``match_atoms`` is :any:`True` and the number of
+        atoms selected from ``mobile`` and ``reference`` differs.
+
+        :any:`True`
+            Require that both selections contain the same number of atoms.
+        :any:`False`
+            Drop corresponding residues whose numbers of atoms differ (thus
+            establishing a one-to-one correspondence of atoms), compare the
+            remaining atoms by mass.
     verbose : bool, default: False
         Show detailed progress if set to :any:`True`.
+    **kwargs
+        Passed to :class:`~MDAnalysis.analysis.base.AnalysisBase`. Unknown
+        keywords are silently ignored.
 
     Attributes
     ----------
-    results.orientations : ndarray, shape (n_frames, 3, 3)
-        Orientations represented as an array of rotation matrices.
+    mobile_atoms, ref_atoms : AtomGroup
+        Atoms selected for the analysis.
+    weights : ndarray or None
+        Weights used for centering and fitting. Either an
+        :class:`~numpy.ndarray` of shape ``(n_atoms,)`` or :any:`None`,
+        the latter indicates equal weights.
+    times : (n_frames,) ndarray
+        Time stamps of the analyzed frames in picoseconds. Available after
+        :meth:`run`. See Warnings.
+    results.orientations : (n_frames, 3, 3) ndarray
+        Rotation matrices. Available after :meth:`run`.
+
+    Raises
+    ------
+    ValueError
+        If ``ref_frame`` is not a valid frame index of
+        ``reference.universe.trajectory``.
+    ~MDAnalysis.exceptions.SelectionError
+        If ``select`` is invalid, or if the selected atoms in ``mobile``
+        and ``reference`` cannot be paired; see ``match_atoms`` and
+        ``strict``.
+
+    Warnings
+    --------
+    - Molecules broken across periodic boundaries will silently yield wrong
+      results.
+    - If the trajectory contains no time information (e.g., PDB or XYZ
+      files) and if no ``dt`` argument was passed explicitly to the
+      :class:`~MDAnalysis.core.universe.Universe` constructor, MDAnalysis
+      assumes 1 ps between frames and only warns during :meth:`run`.
+      ``times`` is wrong if the 1 ps assumption is wrong.
+
+    See Also
+    --------
+    load_gmx_rotmat_output :
+        Load equivalent rotation matrices pre-computed with GROMACS.
+    RotationalDiffusion.correlations.correlate :
+        Compute rotational correlation functions from the orientations.
 
     Notes
     -----
-    This class uses the machinery of
-    `MDAnalysis <https://www.mdanalysis.org/>`_. In each frame,
-    Theobald's QCP method is used to determine the orientation,
-    i.e., the rotation matrix that minimizes the RMSD between mobile
-    and reference after removing translational motion.
-    :footcite:p:`Theobald2005, Liu2010`
-
-    Follows loosely the AlignTraj class and RMSD class
-    implementations in MDAnalysis 2.7.
+    This class is built on MDAnalysis.\ :footcite:p:`Michaud-Agrawal2011,
+    Gowers2016` Its interface follows the
+    :class:`~MDAnalysis.analysis.rms.RMSD` and
+    :class:`~MDAnalysis.analysis.align.AlignTraj` classes from MDAnalysis.
+    The rotation matrices are computed under the hood with Theobald's QCP
+    method\ :footcite:p:`Theobald2005,Liu2010` via
+    :func:`MDAnalysis.analysis.align.rotation_matrix`.
 
     References
     ----------
     .. footbibliography::
+
+    Examples
+    --------
+    >>> import MDAnalysis as mda
+    >>> import RotationalDiffusion as rd
+    >>> from MDAnalysisTests.datafiles import PSF, DCD
+    >>> u = mda.Universe(PSF, DCD)
+    >>> ana = rd.Orientations(u, select='backbone').run()
+    >>> ana.results.orientations.shape
+    (98, 3, 3)
     """
+
     _analysis_algorithm_is_parallelizable = True
-
-    def __init__(self, mobile, reference=None, select='all', weights='mass',
-                 center=True, centering_weights='weights', unwrap=True,
-                 verify_match=True, tol_mass=0.1, strict=True, verbose=False):
-        super(Orientations, self).__init__(mobile.universe.trajectory,
-                                           verbose=verbose)
-
-        self.mobile = mobile
-        self.reference = reference if reference else mobile
-
-        select = rms.process_selection(select)
-        self._mobile_atoms = self.mobile.select_atoms(*select['mobile'])
-        self._ref_atoms = self.reference.select_atoms(*select['reference'])
-        self._mobile_atoms, self._ref_atoms = align.get_matching_atoms(
-            self._mobile_atoms, self._ref_atoms, tol_mass=tol_mass,
-            strict=strict, match_atoms=verify_match
-        )
-
-        self.weights = util.get_weights(self._ref_atoms, weights)
-
-        if centering_weights == 'weights':
-            self.centering_weights = self.weights
-        else:
-            self.centering_weights = util.get_weights(self._ref_atoms,
-                                                      centering_weights)
-
-        self._center = center
-        self._unwrap = unwrap
-
-    def _prepare(self):
-        # Make molecules whole.
-        if self._unwrap:
-            try:
-                self._ref_atoms.unwrap()
-            except (NoDataError, ValueError):
-                warnings.warn('Failed to unwrap the reference system. '
-                              'Continuing without unwrapping the '
-                              'reference system.')
-
-        self._ref_coordinates = copy(self._ref_atoms.positions)
-
-        # Center the reference.
-        if self._center:
-            self._ref_center = self._ref_atoms.center(self.centering_weights)
-            self._ref_coordinates -= self._ref_center
-
-        # Create an array for storing the orientsdation matrices.
-        self.results.orientations = np.zeros((self.n_frames, 3, 3))
-        self.results._rmsd = np.zeros((self.n_frames,))
-
-    def _single_frame(self):
-        index = self._frame_index
-        # Make molecules whole.
-        if self._unwrap:
-            self._mobile_atoms.unwrap()
-
-        # Remove translation.
-        if self._center:
-            mobile_center = self._mobile_atoms.center(self.centering_weights)
-            self._mobile_atoms.positions -= mobile_center
-
-        # Compute best-fit rotation matrix.
-        orientation, rmsd = align.rotation_matrix(
-            self._mobile_atoms.positions,
-            self._ref_coordinates,
-            self.weights
-        )
-        self.results.orientations[index] = orientation
-        self.results._rmsd[index] = rmsd
 
     @classmethod
     def get_supported_backends(cls):
         return ('serial', 'multiprocessing', 'dask')
 
+    def __init__(
+            self,
+            mobile,
+            reference=None,
+            ref_frame=0,
+            select='all',  # TODO: implement analyzing multiple selections at once
+            weights='mass',
+            center=True,
+            match_atoms=True,
+            tol_mass=0.1,
+            strict=True,
+            **kwargs,
+        ):
+        super().__init__(mobile.universe.trajectory, **kwargs)
+        reference = reference if reference is not None else mobile
+
+        select = rms.process_selection(select)
+        self.mobile_atoms = mobile.select_atoms(*select['mobile'])
+        self.ref_atoms = reference.select_atoms(*select['reference'])
+        self.mobile_atoms, self.ref_atoms = align.get_matching_atoms(
+            self.mobile_atoms, self.ref_atoms, tol_mass=tol_mass,
+            strict=strict, match_atoms=match_atoms
+        )
+
+        self.weights = util.get_weights(self.ref_atoms, weights)
+        self.weights = np.asarray(self.weights) if self.weights is not None else None
+        self._center = center
+        self._ref_frame = ref_frame
+
+        num_ref_frames = self.ref_atoms.universe.trajectory.n_frames
+        if not -num_ref_frames <= self._ref_frame < num_ref_frames:
+            raise ValueError(
+                f"Selected ref_frame {self._ref_frame}, but reference has "
+                f"only {num_ref_frames} frames."
+            )
+
+    def _prepare(self):
+        # Get reference coordinates.
+        trajectory = self.ref_atoms.universe.trajectory
+        current_frame = trajectory.ts.frame
+
+        try:
+            trajectory[self._ref_frame]
+            self._ref_coordinates = self.ref_atoms.positions
+
+            # Center the reference.
+            if self._center:
+                self._ref_coordinates -= self.ref_atoms.center(self.weights)
+        finally:
+            # Move trajectory back.
+            trajectory[current_frame]
+
+        # Initialize results array.
+        self.results.orientations = np.zeros((self.n_frames, 3, 3))
+
+    def _single_frame(self):
+        mobile_coordinates = self.mobile_atoms.positions
+
+        # Remove translation.
+        if self._center:
+            mobile_coordinates -= self.mobile_atoms.center(self.weights)
+
+        # Compute best-fit rotation matrix.
+        orientation, _ = align.rotation_matrix(
+            mobile_coordinates,
+            self._ref_coordinates,
+            self.weights
+        )
+        self.results.orientations[self._frame_index] = orientation
+
     def _get_aggregator(self):
         return ResultsGroup(lookup={
             'orientations': ResultsGroup.ndarray_vstack,
-            '_rmsd': ResultsGroup.ndarray_hstack
         })
-
-    def run(self, **kwargs):
-        # For documentation purposes only.
-        """Perform the calculation.
-
-        Parameters
-        ----------
-        start : int, optional
-            Start frame of analysis.
-        stop : int, optional
-            Stop frame of analysis.
-        step : int, optional
-            Number of frames to skip between each analysed frame.
-        frames : array_like, optional
-            Array of integers or booleans to slice trajectory;
-            ``frames`` can only be used *instead* of ``start``,
-            ``stop``, and ``step``. Setting *both* ``frames`` and at
-            least one of ``start``, ``stop``, ``step`` to a non-default
-            value will raise a :exc:`ValueError`.
-        verbose : bool, optional
-            Turn on verbosity.
-        progressbar_kwargs : dict, optional
-            ProgressBar keywords with custom parameters regarding
-            progress bar position, etc; see
-            :class:`MDAnalysis.lib.log.ProgressBar` for full list.
-        backend : str or subclass of BackendBase , default 'serial'
-            Backend to be used for analysis. Supported backends are
-            listed in the :any:`parallelizable <MDAnalysis.analysis.base.AnalysisBase.parallelizable>`
-            property of the :class:`Orientations` class. Otherwise,
-            a custom backend that is a subclass of
-            :class:`BackendBase <MDAnalysis.analysis.backends.BackendBase>`
-            may be provided, but then the ``unsupported_backend`` flag
-            must be set.
-        n_workers : int
-            Positive integer with number of workers (processes, in case
-            of built-in backends) to split the work between. Only
-            available for backends other than 'serial'.
-        n_parts : int, optional
-            Number of parts to split computations across. Can be more
-            than number of workers. Only available for backends other
-            than 'serial'.
-        unsupported_backend : bool, default :any:`False`
-            Must be set to :any:`True` to run with a custom backend.
-        """
-        super().run(**kwargs)
-        return self
 
 
 def load_gmx_rotmat_output(*files, start=None, stop=None, step=None):
     """
-    Load orientations obtained using ``gmx rotmat`` from disk.
+    Load rotation matrices computed with ``gmx rotmat`` from disk.
 
-    Several files can be loaded at once by passing the path to each file
-    as a separate argument. All files must contain the same number of
-    orientations and should have the same time step. The `start`,
-    `stop`, and `step` arguments can be used to load only parts of each
-    file using `numpy slicing <https://numpy.org/doc/stable/user/
-    basics.indexing.html#slicing-and-striding>`_.
+    Read the output XVG files produced by `gmx rotmat
+    <https://manual.gromacs.org/current/onlinehelp/gmx-rotmat.html>`_. The
+    obtained rotation matrices are identical to the ones obtained with
+    :class:`Orientations`, provided that the same atoms, reference
+    conformation, and weights have been used.
+
+    Several output XVG files can be read at once by providing each path as
+    a separate argument, for example, one file per replicate simulation or
+    one file per copy of the same molecule in one simulation. All files
+    must have identical time stamps (first column) after slicing; they are
+    returned only once.
 
     Parameters
     ----------
-    files: str
-        Paths to the ``gmx rotmat`` output files. Each path should be a
-        separate argument.
-    start, stop : int, optional
-        Index of first and last orientation to load.
-    step : int, optional
-        Number of orientations to skip between each loaded orientation.
+    *files : str or pathlib.Path
+        Paths to ``.xvg`` files written by ``gmx rotmat``. All files must
+        provide the same number of frames with identical time stamps after
+        slicing with ``[start:stop:step]``.
+    start, stop, step : int, optional
+        Return only the frames ``[start:stop:step]`` of each file using
+        Python slicing. By default, all frames are loaded.
 
     Returns
     -------
+    times : (n_frames,) ndarray
+        Time stamps of the loaded frames in picoseconds.
     orientations : (n_files, n_frames, 3, 3) ndarray
-        Orientations represented as an array of rotational matrices.
-    time : (n_files, n_frames) ndarray
-        Time information of the matrices in ``orientations``.
+        Rotation matrices.
+
+    Raises
+    ------
+    ValueError
+        If the files differ in their number of frames or in their time
+        stamps after slicing with ``[start:stop:step]``.
+
+    See Also
+    --------
+    Orientations : Compute orientations directly from the trajectories.
+
+    Notes
+    -----
+    Forward compatibility with future GROMACS versions cannot be
+    guaranteed. Thus, it is recommended to use :class:`Orientations`
+    instead of `gmx rotmat
+    <https://manual.gromacs.org/current/onlinehelp/gmx-rotmat.html>`_.
+
+    Examples
+    --------
+    >>> import RotationalDiffusion as rd
+    >>> from RotationalDiffusion.datafiles import ROTMAT_XVG, ROTMAT_XVG2
+    >>> times, orientations = rd.load_gmx_rotmat_output(
+    ...     ROTMAT_XVG, ROTMAT_XVG2
+    ... )
+    >>> times.shape
+    (10,)
+    >>> orientations.shape
+    (2, 10, 3, 3)
+
+    The rotation matrix of the second frame of the first file:
+
+    >>> orientations[0, 1]
+    array([[ 0.8276, -0.4399,  0.3487],
+           [ 0.4928,  0.8668, -0.076 ],
+           [-0.2688,  0.2347,  0.9342]])
+
+    Load only every second frame:
+
+    >>> times, orientations = rd.load_gmx_rotmat_output(ROTMAT_XVG, step=2)
+    >>> times
+    array([ 0., 20., 40., 60., 80.])
     """
-    orientations, time = [], []
+    times, orientations = None, []
     for file in files:
         data = np.loadtxt(file, comments=['#', '@'])[start:stop:step]
+        if times is None:
+            times = data[:, 0]
+        elif not np.array_equal(data[:, 0], times):
+            raise ValueError(
+                f"Time stamps in {file} differ from those in {files[0]}."
+            )
         orientations.append(data[:, 1:].reshape(-1, 3, 3))
-        time.append(data[:, 0])
-    orientations, time = np.array(orientations), np.array(time)
-    return orientations, time
+    return times, np.array(orientations)

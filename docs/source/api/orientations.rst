@@ -8,6 +8,15 @@ Orientations
    :no-inherited-members:
 
 
+Classes
+-------
+
+.. autosummary::
+   :toctree: generated/
+
+   Orientations
+
+
 Functions
 ---------
 
@@ -16,11 +25,3 @@ Functions
 
    load_gmx_rotmat_output
 
-
-Classes
--------
-
-.. autosummary::
-   :toctree: generated/
-
-   Orientations

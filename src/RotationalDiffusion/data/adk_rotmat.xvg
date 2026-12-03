@@ -1,0 +1,42 @@
+# This file was created Mon Dec  7 22:00:08 2026
+# Created by:
+#                 :-) GROMACS - gmx rotmat, 2025.3-Homebrew (-:
+# 
+# Executable:   /opt/homebrew/bin/../Cellar/gromacs/2025.3_1/bin/gmx
+# Data prefix:  /opt/homebrew/bin/../Cellar/gromacs/2025.3_1
+# Working dir:  /private/var/folders/j0/rpl0h_fn2fsdbhbn4c7gc4hr0000gn/T/tmp0y2s4_n4
+# Command line:
+#   gmx rotmat -s adk.tpr -f adk_rotmat.trr -o adk_rotmat.xvg
+# gmx rotmat is part of G R O M A C S:
+#
+# GROningen MAchine for Chemical Simulation
+#
+@    title "Fit matrix"
+@    xaxis  label "Time (ps)"
+@    yaxis  label ""
+@TYPE xy
+@ view 0.15, 0.15, 0.75, 0.85
+@ legend on
+@ legend box on
+@ legend loctype view
+@ legend 0.78, 0.8
+@ legend length 2
+@ s0 legend "xx"
+@ s1 legend "xy"
+@ s2 legend "xz"
+@ s3 legend "yx"
+@ s4 legend "yy"
+@ s5 legend "yz"
+@ s6 legend "zx"
+@ s7 legend "zy"
+@ s8 legend "zz"
+      0  1.0000 -0.0000  0.0000  0.0000  1.0000 -0.0000 -0.0000  0.0000  1.0000
+     10  0.8276 -0.4399  0.3487  0.4928  0.8668 -0.0760 -0.2688  0.2347  0.9342
+     20  0.3814 -0.6553  0.6520  0.8492  0.5270  0.0330 -0.3653  0.5411  0.7575
+     30 -0.1713 -0.5834  0.7939  0.9576  0.0908  0.2733 -0.2315  0.8071  0.5431
+     40 -0.6367 -0.2371  0.7338  0.7681 -0.2794  0.5761  0.0684  0.9304  0.3600
+     50 -0.8383  0.2406  0.4892  0.3485 -0.4534  0.8203  0.4192  0.8582  0.2962
+     60 -0.7102  0.6882  0.1484 -0.1504 -0.3542  0.9230  0.6878  0.6332  0.3551
+     70 -0.2941  0.9427 -0.1575 -0.5416 -0.0286  0.8402  0.7875  0.3324  0.5189
+     80  0.2515  0.9092 -0.3318 -0.6899  0.4088  0.5974  0.6788  0.0786  0.7301
+     90  0.7415  0.6026 -0.2951 -0.5284  0.7955  0.2967  0.4135 -0.0640  0.9082

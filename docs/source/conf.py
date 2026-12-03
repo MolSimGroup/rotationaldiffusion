@@ -81,7 +81,7 @@ numpydoc_xref_aliases = {
     'BackendBase': 'MDAnalysis.analysis.backends.BackendBase',
 }
 numpydoc_xref_ignore = {'optional', 'default', 'shape', 'of', 'thereof',
-                        'N', 'S', 'T', 'n_frames', 'subclass', 'or'}
+                        'N', 'S', 'T', 'n_frames', 'subclass', 'or', 'n_files'}
 
 # sphinxcontrib-bibtex extension
 bibtex_bibfiles = ['references.bib']

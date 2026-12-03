@@ -1,3 +1,6 @@
+"""
+Unit tests for the RotationalDiffusion.quaternions module.
+"""
 import numpy as np
 from numpy.testing import assert_allclose, assert_equal
 from scipy.spatial.transform import Rotation
