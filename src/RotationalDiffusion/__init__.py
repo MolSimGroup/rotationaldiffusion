@@ -1,12 +1,13 @@
-from .orientations import Orientations, load_gmx_rotmat_output
-from .correlations import correlate
-
-from .td_analysis import td_parameters
-from .utils import arange_lag_times, apply_PCS_convention
-from .models import quaternion_covariance_matrix, variance_matrix
-from .uncertainties import compute_uncertainty
-from .fitting import local_optimization, global_optimization
-
+from . import fitting, orientations, quaternions
 from .align import iterative_average
-
-from . import quaternions, orientations, fitting
+from .correlations import (
+    mean_reorientations,
+    quaternion_covariances,
+    quaternion_product_variances,
+)
+from .fitting import global_optimization, local_optimization
+from .models import quaternion_covariance_matrix, variance_matrix
+from .orientations import Orientations, load_gmx_rotmat_output
+from .td_analysis import td_parameters
+from .uncertainties import compute_uncertainty
+from .utils import apply_PCS_convention, arange_lag_times

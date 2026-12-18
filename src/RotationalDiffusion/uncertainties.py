@@ -3,7 +3,7 @@ from tqdm.auto import tqdm
 
 from .utils import arange_lag_times
 from .fitting import local_optimization
-from .correlations import correlate
+from .correlations import quaternion_covariances
 
 
 def get_error(value):
@@ -35,7 +35,7 @@ def compute_uncertainty(D, nrepeats, sim_time_max, lag_time_step, lag_time_max,
         while True:
             quat_trajs = np.array([qsim.run(D, niter, sim_time_step)
                                    for j in range(nrepeats)])
-            Q_data = correlate(quat_trajs, step=lag_time_step, stop=stop)
+            Q_data = quaternion_covariances(quat_trajs, step=lag_time_step, stop=stop)
                                    # silent=True, njobs=1)
             Q_data_mean = np.mean(Q_data, axis=0)
             lag_times = arange_lag_times(Q_data_mean,

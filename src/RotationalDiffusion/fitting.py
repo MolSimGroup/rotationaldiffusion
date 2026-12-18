@@ -1,11 +1,14 @@
 from copy import copy
+
 import numpy as np
 import scipy
 from scipy._lib._util import check_random_state
 from scipy.optimize import OptimizeResult
 
-from . import quaternions as qops, td_parameters, \
-    quaternion_covariance_matrix, apply_PCS_convention, variance_matrix
+from . import quaternions as qops
+from .models import quaternion_covariance_matrix, variance_matrix
+from .td_analysis import td_parameters
+from .utils import apply_PCS_convention
 
 
 def _to_D_and_PCS(params):
