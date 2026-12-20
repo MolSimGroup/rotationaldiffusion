@@ -5,7 +5,7 @@
 
 RotationalDiffusion
 ===================
-|docs| |License| |mdanalysis|
+|docs| |tests| |License| |mdanalysis|
 
 A Python package for analyzing rotational diffusion from molecular
 dynamics simulations.
@@ -67,6 +67,10 @@ the LICENSE file for details.
   .. |docs| image:: https://readthedocs.org/projects/rotationaldiffusion/badge/?version=latest
     :alt: Documentation Status
     :target: https://rotationaldiffusion.readthedocs.io
+
+  .. |tests| image:: https://github.com/MolSimGroup/rotationaldiffusion/actions/workflows/tests.yml/badge.svg
+    :alt: Tests
+    :target: https://github.com/MolSimGroup/rotationaldiffusion/actions/workflows/tests.yml
 
   .. |License| image:: https://img.shields.io/badge/License-GPLv3-blue.svg
     :alt: License: GPL v3

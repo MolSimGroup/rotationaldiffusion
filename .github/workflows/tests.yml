@@ -1,0 +1,45 @@
+name: tests
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+  schedule:
+    # Weekly, Monday 06:00 UTC, to catch breakage by new dependency releases.
+    - cron: '0 6 * * 1'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  pytest:
+    name: ${{ matrix.os }}, Python ${{ matrix.python-version }}, ${{ matrix.deps }} deps
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: ubuntu-latest, python-version: '3.10', deps: oldest}
+          - {os: ubuntu-latest, python-version: '3.14', deps: latest}
+          - {os: macos-latest, python-version: '3.14', deps: latest}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      # Oldest versions allowed by pyproject.toml; keep in sync.
+      - name: Install the oldest supported dependencies
+        if: matrix.deps == 'oldest'
+        run: >-
+          pip install numpy==1.23.5 scipy==1.15.0 MDAnalysis==2.8.0
+          MDAnalysisTests==2.8.0 tqdm==4.43.0
+      - run: pip install ".[test]"
+      - run: pip list
+      - run: pytest tests/

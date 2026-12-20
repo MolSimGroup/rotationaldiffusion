@@ -1,5 +1,5 @@
 import numpy as np
-from tqdm.asyncio import tqdm
+from tqdm.auto import tqdm
 
 from .utils import arange_lag_times
 from .fitting import local_optimization
