@@ -1,10 +1,10 @@
 [build-system]
-requires = ['setuptools>=61.0', 'wheel']
+requires = ['setuptools>=64.0', 'setuptools-scm>=8']
 build-backend = 'setuptools.build_meta'
 
 [project]
 name = 'rotationaldiffusion'
-version = '0.7'
+dynamic = ['version']
 description = 'Analysis of rotational diffusion observed in simulations.'
 license = {file = 'LICENSE'}
 authors = [{name = 'Simon Holtbruegge', email = 'simon.holtbruegge@rub.de'}]
@@ -25,6 +25,8 @@ extra = ['dask', 'pydiffusion']
 
 [tool.setuptools.package-data]
 RotationalDiffusion = ['data/*.xvg']
+
+[tool.setuptools_scm]
 
 [tool.pytest.ini_options]
 filterwarnings = [

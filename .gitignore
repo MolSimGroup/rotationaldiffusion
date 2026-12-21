@@ -9,3 +9,6 @@ __pycache__
 *.bp
 *_offsets.*
 .duecredit.p
+Tutorial*
+devtools
+.ipynb_checkpoints

@@ -1,13 +1,12 @@
 # -- Path setup --------------------------------------------------------------
-from doc.sphinx.source.conf import toc_object_entries
-
 import RotationalDiffusion as rd
 
 
 # -- Project information -----------------------------------------------------
 project = 'RotationalDiffusion'
 author = 'Simon L. Holtbrügge'
-release = '0.8.0'
+release = rd.__version__
+version = '.'.join(release.split('.')[:2])
 
 
 # -- General configuration ---------------------------------------------------
