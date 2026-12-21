@@ -12,5 +12,6 @@ Functions
 .. autosummary::
    :toctree: generated/
 
+   mean_reorientation_matrix
    quaternion_covariance_matrix
-   variance_matrix
+   quaternion_product_variance_matrix

@@ -5,7 +5,7 @@ import scipy
 from scipy.optimize import OptimizeResult
 
 from . import quaternions as qops
-from .models import quaternion_covariance_matrix, variance_matrix
+from .models import quaternion_covariance_matrix, quaternion_product_variance_matrix
 from .td_analysis import td_parameters
 from .utils import apply_PCS_convention
 
@@ -73,7 +73,7 @@ def chi2_PCS(params, lag_times, Q_data, weights=1):
 def chi2_BODY_weigh_by_variance(params, lag_times, Q_data, weights=1):
     diffusion_coeffs, PCS = _to_D_and_PCS(params)
     model = quaternion_covariance_matrix(lag_times, diffusion_coeffs, PCS)
-    var = variance_matrix(lag_times, np.array(diffusion_coeffs), PCS)
+    var = quaternion_product_variance_matrix(lag_times, np.array(diffusion_coeffs), PCS)
     residuals = (model - Q_data) ** 2 / var
     return np.sum(residuals[:, (0, 1, 2, 0, 0, 1), (0, 1, 2, 1, 2, 2)])
 
