@@ -2,7 +2,6 @@ from copy import copy
 
 import numpy as np
 import scipy
-from scipy._lib._util import check_random_state
 from scipy.optimize import OptimizeResult
 
 from . import quaternions as qops
@@ -158,7 +157,7 @@ def global_optimization(lag_times, Q_data, weights=1,
         D_current, PCS_current = _to_D_and_PCS(params_init)
 
     # Initialize random state and counters.
-    rng = check_random_state(seed)
+    rng = np.random.default_rng(seed)
     chi2_current = chi2_func(params_init, lag_times, Q_data, weights=weights)
     no_improvement_count = 0
     update_count = 0
